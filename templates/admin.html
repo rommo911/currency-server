@@ -67,7 +67,7 @@
         <input name="{{ p }}symbol_{{ loop.index0 }}" value="{{ c.symbol or '' }}" placeholder="Sym" maxlength="{{ lim.symbol }}" size="3">
         <input name="{{ p }}price_{{ loop.index0 }}" value="{{ c.price if c.price is defined else '' }}" placeholder="Price" inputmode="decimal" pattern="[0-9]{1,8}(\.[0-9]{1,2})?" size="10">
         <label class="chk"><input type="checkbox" name="{{ p }}enabled_{{ loop.index0 }}" {% if c.enabled is not defined or c.enabled %}checked{% endif %}> on</label>
-        <input type="file" name="{{ p }}upload_{{ loop.index0 }}" accept="image/png" title="Flag PNG (optional; auto-fetched if empty)">
+        {% if not c.code %}<input type="file" name="{{ p }}upload_{{ loop.index0 }}" accept="image/png" title="Flag PNG (optional; auto-fetched if empty)">{% endif %}
         {% if c.code %}<label class="chk del"><input type="checkbox" name="{{ p }}remove_{{ loop.index0 }}"> remove</label>{% endif %}
       </div>
       {% endfor %}
@@ -109,7 +109,7 @@
         <input name="m_name_{{ idx }}" value="{{ c.name or '' }}" placeholder="Name" maxlength="{{ lim.name }}">
         <input name="m_symbol_{{ idx }}" value="{{ c.symbol or '' }}" placeholder="Sym" maxlength="{{ lim.symbol }}" size="3">
         <label class="chk"><input type="checkbox" name="m_enabled_{{ idx }}" {% if c.enabled is not defined or c.enabled %}checked{% endif %}> on</label>
-        <input type="file" name="m_upload_{{ idx }}" accept="image/png" title="Flag PNG (optional; auto-fetched if empty)">
+        {% if not c.code %}<input type="file" name="m_upload_{{ idx }}" accept="image/png" title="Flag PNG (optional; auto-fetched if empty)">{% endif %}
         {% if c.code %}<label class="chk del"><input type="checkbox" name="m_remove_{{ idx }}"> remove</label>{% endif %}
       </div>
       {% endfor %}
