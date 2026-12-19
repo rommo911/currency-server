@@ -18,8 +18,8 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     logging:
-      driver: json-file
-      options: {max-size: "10m", max-file: "3"}
+      driver: local
+      options: {max-size: "5m", max-file: "2", compress: "true"}
     healthcheck:
       # /healthz: data readable + data dir writable. The app's own watchdog also exits (-> restart) if it fails 3x.
       test: ["CMD", "python", "-c", "import os,urllib.request as u; u.urlopen('http://127.0.0.1:'+os.environ.get('PORT','8089')+'/healthz',timeout=3)"]
