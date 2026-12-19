@@ -515,7 +515,7 @@ def parse_matrix(f, move=None):
         return None, "bad form data, reload the page"
     for i in range(count + 1):  # +1 = the blank "add" slot
         code = re.sub(r"[^A-Za-z0-9]", "", f.get(f"m_code_{i}", "")).upper()[:MAX_CODE]
-        if not code or f.get(f"m_remove_{i}"):
+        if not code or f.get("remove") == f"m_{i}":
             continue
         if code in seen:
             return None, f"duplicate code {code}"
@@ -592,7 +592,7 @@ def parse_row(f, n, move=None):
         return None, "bad form data, reload the page"
     for i in range(count + 1):  # +1 = the blank "add" row
         code = re.sub(r"[^A-Za-z0-9]", "", f.get(f"{p}code_{i}", "")).upper()[:MAX_CODE]
-        if not code or f.get(f"{p}remove_{i}"):
+        if not code or f.get("remove") == f"{p}{i}":
             continue
         if code in seen:
             return None, f"duplicate code {code}"

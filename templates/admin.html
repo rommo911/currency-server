@@ -68,7 +68,7 @@
         <input name="{{ p }}price_{{ loop.index0 }}" value="{{ c.price if c.price is defined else '' }}" placeholder="Price" inputmode="decimal" pattern="[0-9]{1,8}(\.[0-9]{1,2})?" size="10">
         <label class="chk"><input type="checkbox" name="{{ p }}enabled_{{ loop.index0 }}" {% if c.enabled is not defined or c.enabled %}checked{% endif %}> on</label>
         {% if not c.code %}<input type="file" name="{{ p }}upload_{{ loop.index0 }}" accept="image/png" title="Flag PNG (optional; auto-fetched if empty)">{% endif %}
-        {% if c.code %}<label class="chk del"><input type="checkbox" name="{{ p }}remove_{{ loop.index0 }}"> remove</label>{% endif %}
+        {% if c.code %}<button type="submit" name="remove" value="{{ p }}{{ loop.index0 }}" class="del-btn" onclick="return confirm('Remove {{ c.code }}? Other unsaved edits on this page are saved too.');">Remove</button>{% endif %}
       </div>
       {% endfor %}
       <p class="sub">Last row adds a new currency. Flag is auto-fetched from flagcdn.com unless you upload a PNG.</p>
@@ -110,7 +110,7 @@
         <input name="m_symbol_{{ idx }}" value="{{ c.symbol or '' }}" placeholder="Sym" maxlength="{{ lim.symbol }}" size="3">
         <label class="chk"><input type="checkbox" name="m_enabled_{{ idx }}" {% if c.enabled is not defined or c.enabled %}checked{% endif %}> on</label>
         {% if not c.code %}<input type="file" name="m_upload_{{ idx }}" accept="image/png" title="Flag PNG (optional; auto-fetched if empty)">{% endif %}
-        {% if c.code %}<label class="chk del"><input type="checkbox" name="m_remove_{{ idx }}"> remove</label>{% endif %}
+        {% if c.code %}<button type="submit" name="remove" value="m_{{ idx }}" class="del-btn" onclick="return confirm('Remove {{ c.code }}? Other unsaved edits on this page are saved too.');">Remove</button>{% endif %}
       </div>
       {% endfor %}
       <p class="sub">Last line adds a new currency (its price goes in every row below). Flag is auto-fetched from flagcdn.com unless you upload a PNG.</p>
