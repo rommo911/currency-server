@@ -19,6 +19,7 @@ import time
 import unicodedata
 import urllib.request
 
+from i18n import LANGS, TEXT
 from flask import Flask, Response, jsonify, redirect, render_template, request, send_from_directory, url_for
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -324,6 +325,17 @@ def ago_text(s):
     return f"{s}s" if s < 60 else f"{s // 60}m {s % 60}s"
 
 
+def lang():
+    """Admin UI language: a plain cookie (kept out of data.json, which is published to dashboards)."""
+    c = request.cookies.get("lang")
+    return c if c in LANGS else "en"
+
+
+def T(key, **kw):
+    text = TEXT[lang()][key]
+    return text.format(**kw) if kw else text
+
+
 _fails = {}  # ip -> failure timestamps (in memory)
 _fails_lock = threading.Lock()
 
@@ -430,7 +442,7 @@ def admin():
     if not auth_ok():
         return deny()
     d = load()
-    return render_template("admin.html", d=d, clients=recent_clients(), ago_text=ago_text, s=d["settings"], row_max=ROW_MAX, row_min=ROW_MIN, mrows_min=MROWS_MIN, server_version=VERSION, palettes=PALETTES, csrf=CSRF,
+    return render_template("admin.html", d=d, clients=recent_clients(), ago_text=ago_text, s=d["settings"], row_max=ROW_MAX, row_min=ROW_MIN, mrows_min=MROWS_MIN, server_version=VERSION, palettes=PALETTES, csrf=CSRF, t=TEXT[lang()], lang=lang(),
                            msg=request.args.get("msg"), error=request.args.get("error"),
                            lim=dict(title=MAX_TITLE, subtitle=MAX_SUBTITLE, name=MAX_NAME, symbol=MAX_SYMBOL, code=MAX_CODE))
 
@@ -440,7 +452,7 @@ def admin_save():
     if not auth_ok():
         return deny()
     if not hmac.compare_digest(request.form.get("csrf", ""), CSRF):
-        return redirect(url_for("admin", error="CSRF check failed, reload the page"))
+        return redirect(url_for("admin", error=T("csrf")))
     f = request.form
 
     def fail(msg):
@@ -448,7 +460,7 @@ def admin_save():
 
     palette = f.get("color_palette")
     if palette not in PALETTES:
-        return fail("Invalid palette")
+        return fail(T("bad_palette"))
 
     layout = load()["settings"]["layout"]
     if layout == "matrix":
@@ -464,15 +476,15 @@ def admin_save():
         for n in range(ROWS):
             row, err = parse_row(f, n, (int(mv.group(2)), mv.group(3)) if mv and int(mv.group(1)) == n else None)
             if err:
-                return fail(f"Row {n + 1}: {err}")
+                return fail(T("row_err", n=n + 1, err=err))
             rows.append(row)
         if not any(r["enabled"] for r in rows):
-            return fail("Enable at least one row")
+            return fail(T("need_row"))
 
     with _lock:
         d = load()
         if d["settings"]["layout"] != layout:
-            return fail("The layout was changed meanwhile, reload the page")
+            return fail(T("layout_changed"))
         d["settings"] = {**d["settings"], "color_palette": palette,
                          "show_updated_at": bool(f.get("show_updated_at")), **{k: bool(f.get(k)) for k in FX}}
         if layout == "matrix":
@@ -480,7 +492,19 @@ def admin_save():
         else:
             d["rows"] = rows
         save(d)
-    return redirect(url_for("admin", msg=f"{'Moved and saved' if mv else 'Saved'}. Payload version is now {d['version']}"))
+    return redirect(url_for("admin", msg=T("moved" if mv else "saved", v=d["version"])))
+
+
+@app.route("/admin/lang", methods=["POST"])
+def admin_lang():
+    if not auth_ok():
+        return deny()
+    if not hmac.compare_digest(request.form.get("csrf", ""), CSRF):
+        return redirect(url_for("admin", error=T("csrf")))
+    resp = redirect(url_for("admin"))
+    if request.form.get("lang") in LANGS:
+        resp.set_cookie("lang", request.form["lang"], max_age=365 * 86400, samesite="Lax", httponly=True)
+    return resp
 
 
 @app.route("/admin/layout", methods=["POST"])
@@ -489,21 +513,21 @@ def admin_layout():
     if not auth_ok():
         return deny()
     if not hmac.compare_digest(request.form.get("csrf", ""), CSRF):
-        return redirect(url_for("admin", error="CSRF check failed, reload the page"))
+        return redirect(url_for("admin", error=T("csrf")))
     mode = request.form.get("layout")
     if mode not in LAYOUTS:
-        return redirect(url_for("admin", error="Invalid layout"))
+        return redirect(url_for("admin", error=T("bad_layout")))
     with _lock:
         d = load()
         if mode == "matrix":
             m = d.get("matrix") or _norm_matrix(rows_to_matrix(d["rows"]))  # first time: seeded from the card rows
             if len(m["currencies"]) < ROW_MIN:
-                return redirect(url_for("admin", error=f"The matrix layout needs at least {ROW_MIN} currencies in row 1"))
+                return redirect(url_for("admin", error=T("matrix_min_cur", n=ROW_MIN)))
             ensure_min_matrix_rows(m)
             d["matrix"] = m
         d["settings"]["layout"] = mode
         save(d)
-    return redirect(url_for("admin", msg=f"Layout: {mode}. Payload version is now {d['version']}"))
+    return redirect(url_for("admin", msg=T("layout_set", mode=T(mode), v=d["version"])))
 
 
 def parse_matrix(f, move=None):
@@ -512,18 +536,18 @@ def parse_matrix(f, move=None):
     try:
         count = min(max(int(f.get("m_rows", "0")), 0), 200)
     except ValueError:
-        return None, "bad form data, reload the page"
+        return None, T("bad_form")
     for i in range(count + 1):  # +1 = the blank "add" slot
         code = re.sub(r"[^A-Za-z0-9]", "", f.get(f"m_code_{i}", "")).upper()[:MAX_CODE]
         if not code or f.get("remove") == f"m_{i}":
             continue
         if code in seen:
-            return None, f"duplicate code {code}"
+            return None, T("dup", code=code)
         seen.add(code)
         name = clean_text(f.get(f"m_name_{i}"), MAX_NAME)
         symbol = clean_text(f.get(f"m_symbol_{i}"), MAX_SYMBOL)
         if not name or symbol is None:
-            return None, f"{code}: name required (max {MAX_NAME}), symbol max {MAX_SYMBOL}"
+            return None, T("name_req", code=code, name=MAX_NAME, sym=MAX_SYMBOL)
         flag = f.get(f"m_flag_{i}") or None
         if flag and not re.fullmatch(r"[a-z0-9]+\.png", flag):
             flag = None
@@ -531,7 +555,7 @@ def parse_matrix(f, move=None):
         if up and up.filename:
             body = up.read(500_001)
             if not body.startswith(b"\x89PNG") or len(body) > 500_000:
-                return None, f"{code}: flag must be a PNG under 500 KB"
+                return None, T("flag_png", code=code)
             flag = f"{code.lower()}.png"
             with open(os.path.join(FLAGS_DIR, flag), "wb") as out:
                 out.write(body)
@@ -540,7 +564,7 @@ def parse_matrix(f, move=None):
         defs.append({"code": code, "name": name, "symbol": symbol, "flag": flag, "enabled": bool(f.get(f"m_enabled_{i}"))})
         form_idx.append(i)
     if not ROW_MIN <= len(defs) <= ROW_MAX:
-        return None, f"the matrix needs {ROW_MIN} to {ROW_MAX} currencies"
+        return None, T("matrix_range", a=ROW_MIN, b=ROW_MAX)
     rows = []
     for n in range(MROWS):
         p = f"mr{n}_"
@@ -568,7 +592,7 @@ def parse_matrix(f, move=None):
         if 0 <= j < len(defs):
             defs[k], defs[j] = defs[j], defs[k]  # prices are keyed by code: they follow their currency
     if sum(r["enabled"] for r in rows) < MROWS_MIN:
-        return None, f"enable at least {MROWS_MIN} rows"
+        return None, T("min_rows", n=MROWS_MIN)
     return {"currencies": defs, "rows": rows}, None
 
 
@@ -580,30 +604,30 @@ def parse_row(f, n, move=None):
     subtitle = clean_text(f.get(p + "subtitle"), MAX_SUBTITLE)
     enabled = bool(f.get(p + "enabled"))
     if title is None:
-        return None, f"title too long (max {MAX_TITLE})"
+        return None, T("title_long", n=MAX_TITLE)
     if subtitle is None:
-        return None, f"subtitle too long (max {MAX_SUBTITLE})"
+        return None, T("sub_long", n=MAX_SUBTITLE)
     if enabled and not title:
-        return None, f"title is required when the row is enabled (max {MAX_TITLE} chars)"
+        return None, T("title_req", n=MAX_TITLE)
     currencies, seen, form_idx = [], set(), []
     try:
         count = min(max(int(f.get(p + "rows", "0")), 0), 200)
     except ValueError:
-        return None, "bad form data, reload the page"
+        return None, T("bad_form")
     for i in range(count + 1):  # +1 = the blank "add" row
         code = re.sub(r"[^A-Za-z0-9]", "", f.get(f"{p}code_{i}", "")).upper()[:MAX_CODE]
         if not code or f.get("remove") == f"{p}{i}":
             continue
         if code in seen:
-            return None, f"duplicate code {code}"
+            return None, T("dup", code=code)
         seen.add(code)
         name = clean_text(f.get(f"{p}name_{i}"), MAX_NAME)
         symbol = clean_text(f.get(f"{p}symbol_{i}"), MAX_SYMBOL)
         price = parse_price(f.get(f"{p}price_{i}"))
         if not name or symbol is None:
-            return None, f"{code}: name required (max {MAX_NAME}), symbol max {MAX_SYMBOL}"
+            return None, T("name_req", code=code, name=MAX_NAME, sym=MAX_SYMBOL)
         if price is None:
-            return None, f"{code}: invalid price (number 0..{MAX_PRICE:,}, up to 2 decimals)"
+            return None, T("bad_price", code=code, max=f"{MAX_PRICE:,}")
         flag = f.get(f"{p}flag_{i}") or None
         if flag and not re.fullmatch(r"[a-z0-9]+\.png", flag):
             flag = None
@@ -611,7 +635,7 @@ def parse_row(f, n, move=None):
         if up and up.filename:
             body = up.read(500_001)
             if not body.startswith(b"\x89PNG") or len(body) > 500_000:
-                return None, f"{code}: flag must be a PNG under 500 KB"
+                return None, T("flag_png", code=code)
             flag = f"{code.lower()}.png"
             with open(os.path.join(FLAGS_DIR, flag), "wb") as out:
                 out.write(body)
@@ -626,9 +650,9 @@ def parse_row(f, n, move=None):
         if 0 <= j < len(currencies):
             currencies[k], currencies[j] = currencies[j], currencies[k]
     if len(currencies) > ROW_MAX:
-        return None, f"at most {ROW_MAX} currencies"
+        return None, T("max_cur", n=ROW_MAX)
     if enabled and len(currencies) < ROW_MIN:
-        return None, f"an enabled row needs at least {ROW_MIN} currencies"
+        return None, T("row_min_cur", n=ROW_MIN)
     return {"enabled": enabled, "title": title, "subtitle": subtitle, "currencies": currencies}, None
 
 

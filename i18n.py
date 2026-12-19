@@ -1,0 +1,78 @@
+"""Admin UI text (en/ar). Only the admin chrome and its messages: titles, subtitles and
+currency names are admin-typed free text and are never translated."""
+
+LANGS = ("en", "ar")
+
+EN = {
+    "title": "Currency Server", "server": "Server", "payload_version": "Payload version",
+    "lang_label": "Language", "clients_h": "Clients pulled in the last hour", "no_clients": "No client has pulled yet.",
+    "th_name": "Name", "th_id": "ID", "th_ip": "IP (seen)", "th_local_ip": "Local IP (reported)",
+    "th_version": "Version", "th_last": "Last pull", "th_pulls": "Pulls", "ago": "{} ago",
+    "layout": "Layout", "layout_confirm": "Unsaved changes in the form below will be lost. Switch layout anyway?",
+    "cards": "Cards", "cards_desc": "Up to 2 rows. Every row has its own currencies, shown as cards.",
+    "matrix": "Matrix", "matrix_desc": "2 to 3 rows sharing ONE currency list. Each row only has its own title and prices.",
+    "layout_note": "Each layout keeps its own data: switching never deletes the other one.",
+    "row": "Row", "row_enabled": "Row enabled", "row_enabled_min": "Row enabled (at least {n} rows must be on)",
+    "title_lbl": "Title", "subtitle_lbl": "Subtitle", "currencies": "Currencies",
+    "shared_currencies": "Currencies shared by all rows", "settings": "Dashboard settings", "palette": "Palette",
+    "show_updated": "Show \"last updated\"", "fx_glass": "Glass effect", "fx_scan": "Scan ring",
+    "fx_flash": "Flash on change", "fx_glow": "Glow pulse",
+    "code_new": "Code (new)", "name": "Name", "sym": "Sym", "price": "Price", "new_currency": "New currency",
+    "on": "on", "remove": "Remove", "move_up": "Move up", "move_down": "Move down",
+    "remove_confirm": "Remove {code}? Other unsaved edits on this page are saved too.",
+    "flag_title": "Flag PNG (optional; auto-fetched if empty)",
+    "add_note": "Last row adds a new currency. Flag is auto-fetched from flagcdn.com unless you upload a PNG.",
+    "add_note_m": "Last line adds a new currency (its price goes in every row below). Flag is auto-fetched from flagcdn.com unless you upload a PNG.",
+    "save": "Save", "save_publish": "Save & publish",
+    # messages
+    "csrf": "CSRF check failed, reload the page", "bad_palette": "Invalid palette",
+    "need_row": "Enable at least one row", "layout_changed": "The layout was changed meanwhile, reload the page",
+    "row_err": "Row {n}: {err}", "saved": "Saved. Payload version is now {v}",
+    "moved": "Moved and saved. Payload version is now {v}", "layout_set": "Layout: {mode}. Payload version is now {v}",
+    "bad_layout": "Invalid layout", "matrix_min_cur": "The matrix layout needs at least {n} currencies in row 1",
+    "bad_form": "bad form data, reload the page", "dup": "duplicate code {code}",
+    "name_req": "{code}: name required (max {name}), symbol max {sym}", "flag_png": "{code}: flag must be a PNG under 500 KB",
+    "matrix_range": "the matrix needs {a} to {b} currencies", "min_rows": "enable at least {n} rows",
+    "title_long": "title too long (max {n})", "sub_long": "subtitle too long (max {n})",
+    "title_req": "title is required when the row is enabled (max {n} chars)",
+    "bad_price": "{code}: invalid price (number 0..{max}, up to 2 decimals)",
+    "max_cur": "at most {n} currencies", "row_min_cur": "an enabled row needs at least {n} currencies",
+}
+
+AR = {
+    "title": "خادم العملات", "server": "الخادم", "payload_version": "إصدار البيانات",
+    "lang_label": "اللغة", "clients_h": "الأجهزة التي سحبت البيانات خلال آخر ساعة", "no_clients": "لم يسحب أي جهاز البيانات بعد.",
+    "th_name": "الاسم", "th_id": "المعرّف", "th_ip": "العنوان (المرصود)", "th_local_ip": "العنوان المحلي (المُبلَّغ)",
+    "th_version": "الإصدار", "th_last": "آخر سحب", "th_pulls": "مرات السحب", "ago": "منذ {}",
+    "layout": "التخطيط", "layout_confirm": "ستفقد التعديلات غير المحفوظة في النموذج أدناه. هل تريد تغيير التخطيط؟",
+    "cards": "بطاقات", "cards_desc": "حتى صفّين. لكل صف عملاته الخاصة، تُعرض كبطاقات.",
+    "matrix": "مصفوفة", "matrix_desc": "من 2 إلى 3 صفوف تشترك في قائمة عملات واحدة. لكل صف عنوانه وأسعاره فقط.",
+    "layout_note": "لكل تخطيط بياناته الخاصة: التبديل لا يحذف الآخر أبداً.",
+    "row": "الصف", "row_enabled": "الصف مفعّل", "row_enabled_min": "الصف مفعّل (يجب تفعيل {n} صفوف على الأقل)",
+    "title_lbl": "العنوان", "subtitle_lbl": "العنوان الفرعي", "currencies": "العملات",
+    "shared_currencies": "العملات المشتركة بين كل الصفوف", "settings": "إعدادات لوحة العرض", "palette": "الألوان",
+    "show_updated": "إظهار \"آخر تحديث\"", "fx_glass": "تأثير الزجاج", "fx_scan": "حلقة المسح",
+    "fx_flash": "وميض عند التغيير", "fx_glow": "نبض التوهّج",
+    "code_new": "الرمز (جديد)", "name": "الاسم", "sym": "رمز", "price": "السعر", "new_currency": "عملة جديدة",
+    "on": "مفعّل", "remove": "حذف", "move_up": "أعلى", "move_down": "أسفل",
+    "remove_confirm": "حذف {code}؟ سيتم أيضاً حفظ باقي التعديلات غير المحفوظة في هذه الصفحة.",
+    "flag_title": "صورة العلم PNG (اختياري؛ تُجلب تلقائياً إذا تُرك فارغاً)",
+    "add_note": "الصف الأخير لإضافة عملة جديدة. يُجلب العلم تلقائياً من flagcdn.com ما لم ترفع صورة PNG.",
+    "add_note_m": "السطر الأخير لإضافة عملة جديدة (يظهر سعرها في كل صف أدناه). يُجلب العلم تلقائياً من flagcdn.com ما لم ترفع صورة PNG.",
+    "save": "حفظ", "save_publish": "حفظ ونشر",
+    "csrf": "فشل التحقق من CSRF، أعد تحميل الصفحة", "bad_palette": "لوحة ألوان غير صالحة",
+    "need_row": "فعّل صفاً واحداً على الأقل", "layout_changed": "تم تغيير التخطيط في هذه الأثناء، أعد تحميل الصفحة",
+    "row_err": "الصف {n}: {err}", "saved": "تم الحفظ. إصدار البيانات الآن {v}",
+    "moved": "تم النقل والحفظ. إصدار البيانات الآن {v}", "layout_set": "التخطيط: {mode}. إصدار البيانات الآن {v}",
+    "bad_layout": "تخطيط غير صالح", "matrix_min_cur": "تخطيط المصفوفة يحتاج {n} عملات على الأقل في الصف 1",
+    "bad_form": "بيانات النموذج غير صالحة، أعد تحميل الصفحة", "dup": "رمز مكرر {code}",
+    "name_req": "{code}: الاسم مطلوب (حتى {name} حرفاً)، والرمز حتى {sym}", "flag_png": "{code}: يجب أن يكون العلم PNG أقل من 500 ك.ب",
+    "matrix_range": "المصفوفة تحتاج من {a} إلى {b} عملات", "min_rows": "فعّل {n} صفوف على الأقل",
+    "title_long": "العنوان طويل جداً (الحد {n})", "sub_long": "العنوان الفرعي طويل جداً (الحد {n})",
+    "title_req": "العنوان مطلوب عند تفعيل الصف (حتى {n} حرفاً)",
+    "bad_price": "{code}: سعر غير صالح (رقم من 0 إلى {max}، حتى خانتين عشريتين)",
+    "max_cur": "حتى {n} عملات كحد أقصى", "row_min_cur": "الصف المفعّل يحتاج {n} عملات على الأقل",
+}
+
+TEXT = {"en": EN, "ar": AR}
+assert EN.keys() == AR.keys(), EN.keys() ^ AR.keys()

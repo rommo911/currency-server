@@ -1,130 +1,136 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ lang }}" dir="{{ 'rtl' if lang == 'ar' else 'ltr' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Currency Server</title>
+<title>{{ t.title }}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <div class="wrap">
-  <h1>Currency Server</h1>
-  <p class="sub">Server v{{ server_version }} · Payload version <b>{{ d.version }}</b> · <a href="{{ url_for('payload') }}" target="_blank">/api/payload</a></p>
+  <h1>{{ t.title }}</h1>
+  <form method="post" action="{{ url_for('admin_lang') }}" class="langbar">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <span class="sub">{{ t.lang_label }}:</span>
+    <button type="submit" name="lang" value="en" class="opt {% if lang == 'en' %}on{% endif %}">English</button>
+    <button type="submit" name="lang" value="ar" class="opt {% if lang == 'ar' %}on{% endif %}">العربية</button>
+  </form>
+  <p class="sub">{{ t.server }} v{{ server_version }} · {{ t.payload_version }} <b>{{ d.version }}</b> · <a href="{{ url_for('payload') }}" target="_blank">/api/payload</a></p>
   {% if msg %}<div class="msg ok">{{ msg }}</div>{% endif %}
   {% if error %}<div class="msg err">{{ error }}</div>{% endif %}
   <div class="card">
-    <h2>Clients pulled in the last hour: {{ clients|length }}</h2>
+    <h2>{{ t.clients_h }}: {{ clients|length }}</h2>
     {% if clients %}
     <div class="tbl"><table>
-      <tr><th>Name</th><th>ID</th><th>IP (seen)</th><th>Local IP (reported)</th><th>Version</th><th>Last pull</th><th>Pulls</th></tr>
+      <tr><th>{{ t.th_name }}</th><th>{{ t.th_id }}</th><th>{{ t.th_ip }}</th><th>{{ t.th_local_ip }}</th><th>{{ t.th_version }}</th><th>{{ t.th_last }}</th><th>{{ t.th_pulls }}</th></tr>
       {% for c in clients %}
-      <tr><td>{{ c.name }}</td><td>{{ c.id[:8] }}</td><td>{{ c.ip }}</td><td>{{ c.local_ip }}</td><td>{{ c.version }}</td><td>{{ ago_text(c.ago) }} ago</td><td>{{ c.pulls }}</td></tr>
+      <tr><td>{{ c.name }}</td><td>{{ c.id[:8] }}</td><td>{{ c.ip }}</td><td>{{ c.local_ip }}</td><td>{{ c.version }}</td><td>{{ t.ago.format(ago_text(c.ago)) }}</td><td>{{ c.pulls }}</td></tr>
       {% endfor %}
     </table></div>
-    {% else %}<p class="sub">No client has pulled yet.</p>{% endif %}
+    {% else %}<p class="sub">{{ t.no_clients }}</p>{% endif %}
   </div>
   <div class="card">
-    <h2>Layout</h2>
-    <form method="post" action="{{ url_for('admin_layout') }}" id="layout-form" data-confirm="Unsaved changes in the form below will be lost. Switch layout anyway?">
+    <h2>{{ t.layout }}</h2>
+    <form method="post" action="{{ url_for('admin_layout') }}" id="layout-form" data-confirm="{{ t.layout_confirm }}">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <div class="opts">
         <button type="submit" name="layout" value="cards" class="opt {% if s.layout == 'cards' %}on{% endif %}" {% if s.layout == 'cards' %}aria-current="true"{% endif %}>
-          <b>Cards</b>
+          <b>{{ t.cards }}</b>
           <span class="mini cards"><i></i><i></i><i></i><i></i><i></i><i></i></span>
-          <span>Up to 2 rows. Every row has its own currencies, shown as cards.</span>
+          <span>{{ t.cards_desc }}</span>
         </button>
         <button type="submit" name="layout" value="matrix" class="opt {% if s.layout == 'matrix' %}on{% endif %}" {% if s.layout == 'matrix' %}aria-current="true"{% endif %}>
-          <b>Matrix</b>
+          <b>{{ t.matrix }}</b>
           <span class="mini matrix"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-          <span>2 to 3 rows sharing ONE currency list. Each row only has its own title and prices.</span>
+          <span>{{ t.matrix_desc }}</span>
         </button>
       </div>
-      <p class="sub">Each layout keeps its own data: switching never deletes the other one.</p>
+      <p class="sub">{{ t.layout_note }}</p>
     </form>
   </div>
   {% macro row_card(n, r) %}
     {% set p = 'r' ~ n ~ '_' %}
     <div class="card">
-      <h2>Row {{ n + 1 }}</h2>
+      <h2>{{ t.row }} {{ n + 1 }}</h2>
       <input type="hidden" name="{{ p }}rows" value="{{ r.currencies|length }}">
-      <label class="chk"><input type="checkbox" name="{{ p }}enabled" {% if r.enabled %}checked{% endif %}> Row enabled</label>
-      <label>Title <input name="{{ p }}title" value="{{ r.title }}" maxlength="{{ lim.title }}"></label>
-      <label>Subtitle <input name="{{ p }}subtitle" value="{{ r.subtitle }}" maxlength="{{ lim.subtitle }}"></label>
-      <h2>Currencies (2&ndash;{{ row_max }})</h2>
+      <label class="chk"><input type="checkbox" name="{{ p }}enabled" {% if r.enabled %}checked{% endif %}> {{ t.row_enabled }}</label>
+      <label>{{ t.title_lbl }} <input name="{{ p }}title" value="{{ r.title }}" maxlength="{{ lim.title }}"></label>
+      <label>{{ t.subtitle_lbl }} <input name="{{ p }}subtitle" value="{{ r.subtitle }}" maxlength="{{ lim.subtitle }}"></label>
+      <h2>{{ t.currencies }} (2&ndash;{{ row_max }})</h2>
       {% for c in r.currencies + ([{}] if r.currencies|length < row_max else []) %}
       {% set idx = loop.index0 %}{% set last = r.currencies|length - 1 %}
       <div class="row">
         {% if c.code %}
         <span class="mv">
-          <button type="submit" name="move" value="{{ p }}{{ idx }}_up" title="Move up" {% if idx == 0 %}disabled{% endif %}>&uarr;</button>
-          <button type="submit" name="move" value="{{ p }}{{ idx }}_down" title="Move down" {% if idx == last %}disabled{% endif %}>&darr;</button>
+          <button type="submit" name="move" value="{{ p }}{{ idx }}_up" title="{{ t.move_up }}" {% if idx == 0 %}disabled{% endif %}>&uarr;</button>
+          <button type="submit" name="move" value="{{ p }}{{ idx }}_down" title="{{ t.move_down }}" {% if idx == last %}disabled{% endif %}>&darr;</button>
         </span>
         {% else %}<span class="mv"></span>{% endif %}
         {% if c.flag %}<img src="{{ url_for('flags', name=c.flag) }}" alt="">{% else %}<span class="noflag"></span>{% endif %}
         <input type="hidden" name="{{ p }}flag_{{ loop.index0 }}" value="{{ c.flag or '' }}">
-        <input name="{{ p }}code_{{ loop.index0 }}" value="{{ c.code or '' }}" placeholder="{{ 'Code (new)' if not c.code else '' }}" maxlength="{{ lim.code }}" size="6">
-        <input name="{{ p }}name_{{ loop.index0 }}" value="{{ c.name or '' }}" placeholder="Name" maxlength="{{ lim.name }}">
-        <input name="{{ p }}symbol_{{ loop.index0 }}" value="{{ c.symbol or '' }}" placeholder="Sym" maxlength="{{ lim.symbol }}" size="3">
-        <input name="{{ p }}price_{{ loop.index0 }}" value="{{ c.price if c.price is defined else '' }}" placeholder="Price" inputmode="decimal" pattern="[0-9]{1,8}(\.[0-9]{1,2})?" size="10">
-        <label class="chk"><input type="checkbox" name="{{ p }}enabled_{{ loop.index0 }}" {% if c.enabled is not defined or c.enabled %}checked{% endif %}> on</label>
-        {% if not c.code %}<input type="file" name="{{ p }}upload_{{ loop.index0 }}" accept="image/png" title="Flag PNG (optional; auto-fetched if empty)">{% endif %}
-        {% if c.code %}<button type="submit" name="remove" value="{{ p }}{{ loop.index0 }}" class="del-btn" onclick="return confirm('Remove {{ c.code }}? Other unsaved edits on this page are saved too.');">Remove</button>{% endif %}
+        <input name="{{ p }}code_{{ loop.index0 }}" value="{{ c.code or '' }}" placeholder="{{ t.code_new if not c.code else '' }}" maxlength="{{ lim.code }}" size="6">
+        <input name="{{ p }}name_{{ loop.index0 }}" value="{{ c.name or '' }}" placeholder="{{ t.name }}" maxlength="{{ lim.name }}">
+        <input name="{{ p }}symbol_{{ loop.index0 }}" value="{{ c.symbol or '' }}" placeholder="{{ t.sym }}" maxlength="{{ lim.symbol }}" size="3">
+        <input name="{{ p }}price_{{ loop.index0 }}" value="{{ c.price if c.price is defined else '' }}" placeholder="{{ t.price }}" inputmode="decimal" pattern="[0-9]{1,8}(\.[0-9]{1,2})?" size="10">
+        <label class="chk"><input type="checkbox" name="{{ p }}enabled_{{ loop.index0 }}" {% if c.enabled is not defined or c.enabled %}checked{% endif %}> {{ t.on }}</label>
+        {% if not c.code %}<input type="file" name="{{ p }}upload_{{ loop.index0 }}" accept="image/png" title="{{ t.flag_title }}">{% endif %}
+        {% if c.code %}<button type="submit" name="remove" value="{{ p }}{{ loop.index0 }}" class="del-btn" onclick='return confirm({{ t.remove_confirm.format(code=c.code)|tojson }});'>{{ t.remove }}</button>{% endif %}
       </div>
       {% endfor %}
-      <p class="sub">Last row adds a new currency. Flag is auto-fetched from flagcdn.com unless you upload a PNG.</p>
+      <p class="sub">{{ t.add_note }}</p>
     </div>
   {% endmacro %}
   <form method="post" action="{{ url_for('admin_save') }}" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     {# First submit button = what Enter does in a text field: must be Save, never a move arrow #}
-    <button class="save sr" type="submit" tabindex="-1" aria-hidden="true">Save</button>
+    <button class="save sr" type="submit" tabindex="-1" aria-hidden="true">{{ t.save }}</button>
     <div class="card">
-      <h2>Dashboard settings</h2>
-      <label>Palette
+      <h2>{{ t.settings }}</h2>
+      <label>{{ t.palette }}
         <select name="color_palette">{% for p in palettes %}<option {% if s.color_palette == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
       </label>
-      <label class="chk"><input type="checkbox" name="show_updated_at" {% if s.show_updated_at %}checked{% endif %}> Show "last updated"</label>
-      <label class="chk"><input type="checkbox" name="fx_glass" {% if s.fx_glass %}checked{% endif %}> Glass effect</label>
-      <label class="chk"><input type="checkbox" name="fx_scan" {% if s.fx_scan %}checked{% endif %}> Scan ring</label>
-      <label class="chk"><input type="checkbox" name="fx_flash" {% if s.fx_flash %}checked{% endif %}> Flash on change</label>
-      <label class="chk"><input type="checkbox" name="fx_glow" {% if s.fx_glow %}checked{% endif %}> Glow pulse</label>
+      <label class="chk"><input type="checkbox" name="show_updated_at" {% if s.show_updated_at %}checked{% endif %}> {{ t.show_updated }}</label>
+      <label class="chk"><input type="checkbox" name="fx_glass" {% if s.fx_glass %}checked{% endif %}> {{ t.fx_glass }}</label>
+      <label class="chk"><input type="checkbox" name="fx_scan" {% if s.fx_scan %}checked{% endif %}> {{ t.fx_scan }}</label>
+      <label class="chk"><input type="checkbox" name="fx_flash" {% if s.fx_flash %}checked{% endif %}> {{ t.fx_flash }}</label>
+      <label class="chk"><input type="checkbox" name="fx_glow" {% if s.fx_glow %}checked{% endif %}> {{ t.fx_glow }}</label>
     </div>
     {% if s.layout == 'matrix' %}
     {% set m = d.matrix %}
     <div class="card">
-      <h2>Currencies shared by all rows ({{ row_min }}&ndash;{{ row_max }})</h2>
+      <h2>{{ t.shared_currencies }} ({{ row_min }}&ndash;{{ row_max }})</h2>
       <input type="hidden" name="m_rows" value="{{ m.currencies|length }}">
       {% for c in m.currencies + ([{}] if m.currencies|length < row_max else []) %}
       {% set idx = loop.index0 %}{% set last = m.currencies|length - 1 %}
       <div class="row">
         {% if c.code %}
         <span class="mv">
-          <button type="submit" name="move" value="m_{{ idx }}_up" title="Move up" {% if idx == 0 %}disabled{% endif %}>&uarr;</button>
-          <button type="submit" name="move" value="m_{{ idx }}_down" title="Move down" {% if idx == last %}disabled{% endif %}>&darr;</button>
+          <button type="submit" name="move" value="m_{{ idx }}_up" title="{{ t.move_up }}" {% if idx == 0 %}disabled{% endif %}>&uarr;</button>
+          <button type="submit" name="move" value="m_{{ idx }}_down" title="{{ t.move_down }}" {% if idx == last %}disabled{% endif %}>&darr;</button>
         </span>
         {% else %}<span class="mv"></span>{% endif %}
         {% if c.flag %}<img src="{{ url_for('flags', name=c.flag) }}" alt="">{% else %}<span class="noflag"></span>{% endif %}
         <input type="hidden" name="m_flag_{{ idx }}" value="{{ c.flag or '' }}">
-        <input name="m_code_{{ idx }}" value="{{ c.code or '' }}" placeholder="{{ 'Code (new)' if not c.code else '' }}" maxlength="{{ lim.code }}" size="6">
-        <input name="m_name_{{ idx }}" value="{{ c.name or '' }}" placeholder="Name" maxlength="{{ lim.name }}">
-        <input name="m_symbol_{{ idx }}" value="{{ c.symbol or '' }}" placeholder="Sym" maxlength="{{ lim.symbol }}" size="3">
-        <label class="chk"><input type="checkbox" name="m_enabled_{{ idx }}" {% if c.enabled is not defined or c.enabled %}checked{% endif %}> on</label>
-        {% if not c.code %}<input type="file" name="m_upload_{{ idx }}" accept="image/png" title="Flag PNG (optional; auto-fetched if empty)">{% endif %}
-        {% if c.code %}<button type="submit" name="remove" value="m_{{ idx }}" class="del-btn" onclick="return confirm('Remove {{ c.code }}? Other unsaved edits on this page are saved too.');">Remove</button>{% endif %}
+        <input name="m_code_{{ idx }}" value="{{ c.code or '' }}" placeholder="{{ t.code_new if not c.code else '' }}" maxlength="{{ lim.code }}" size="6">
+        <input name="m_name_{{ idx }}" value="{{ c.name or '' }}" placeholder="{{ t.name }}" maxlength="{{ lim.name }}">
+        <input name="m_symbol_{{ idx }}" value="{{ c.symbol or '' }}" placeholder="{{ t.sym }}" maxlength="{{ lim.symbol }}" size="3">
+        <label class="chk"><input type="checkbox" name="m_enabled_{{ idx }}" {% if c.enabled is not defined or c.enabled %}checked{% endif %}> {{ t.on }}</label>
+        {% if not c.code %}<input type="file" name="m_upload_{{ idx }}" accept="image/png" title="{{ t.flag_title }}">{% endif %}
+        {% if c.code %}<button type="submit" name="remove" value="m_{{ idx }}" class="del-btn" onclick='return confirm({{ t.remove_confirm.format(code=c.code)|tojson }});'>{{ t.remove }}</button>{% endif %}
       </div>
       {% endfor %}
-      <p class="sub">Last line adds a new currency (its price goes in every row below). Flag is auto-fetched from flagcdn.com unless you upload a PNG.</p>
+      <p class="sub">{{ t.add_note_m }}</p>
     </div>
     {% for r in m.rows %}{% set n = loop.index0 %}
     <div class="card">
-      <h2>Row {{ n + 1 }}</h2>
-      <label class="chk"><input type="checkbox" name="mr{{ n }}_enabled" {% if r.enabled %}checked{% endif %}> Row enabled (at least {{ mrows_min }} rows must be on)</label>
-      <label>Title <input name="mr{{ n }}_title" value="{{ r.title }}" maxlength="{{ lim.title }}"></label>
-      <label>Subtitle <input name="mr{{ n }}_subtitle" value="{{ r.subtitle }}" maxlength="{{ lim.subtitle }}"></label>
+      <h2>{{ t.row }} {{ n + 1 }}</h2>
+      <label class="chk"><input type="checkbox" name="mr{{ n }}_enabled" {% if r.enabled %}checked{% endif %}> {{ t.row_enabled_min.format(n=mrows_min) }}</label>
+      <label>{{ t.title_lbl }} <input name="mr{{ n }}_title" value="{{ r.title }}" maxlength="{{ lim.title }}"></label>
+      <label>{{ t.subtitle_lbl }} <input name="mr{{ n }}_subtitle" value="{{ r.subtitle }}" maxlength="{{ lim.subtitle }}"></label>
       <div class="prices">
         {% for c in m.currencies + ([{}] if m.currencies|length < row_max else []) %}
-        <label>{{ c.code or 'New currency' }}
-          <input name="mr{{ n }}_price_{{ loop.index0 }}" value="{{ r.prices[c.code] if c.code else '' }}" placeholder="Price" inputmode="decimal" pattern="[0-9]{1,8}(\.[0-9]{1,2})?" size="10">
+        <label>{{ c.code or t.new_currency }}
+          <input name="mr{{ n }}_price_{{ loop.index0 }}" value="{{ r.prices[c.code] if c.code else '' }}" placeholder="{{ t.price }}" inputmode="decimal" pattern="[0-9]{1,8}(\.[0-9]{1,2})?" size="10">
         </label>
         {% endfor %}
       </div>
@@ -133,7 +139,7 @@
     {% else %}
     {% for r in d.rows %}{{ row_card(loop.index0, r) }}{% endfor %}
     {% endif %}
-    <button class="save" type="submit">Save &amp; publish</button>
+    <button class="save" type="submit">{{ t.save_publish }}</button>
   </form>
 </div>
 <script src="{{ url_for('static', filename='admin.js') }}"></script>
