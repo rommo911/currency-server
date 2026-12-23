@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ 'rtl' if lang == 'ar' else 'ltr' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t.clients_page }} - {{ t.title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="wrap">
+  <h1>{{ t.clients_page }}</h1>
+  <p class="sub"><a href="{{ url_for('admin') }}">&larr; {{ t.back }}</a> · {{ t.server }} v{{ server_version }}</p>
+  {% if msg %}<div class="msg ok">{{ msg }}</div>{% endif %}
+  {% if error %}<div class="msg err">{{ error }}</div>{% endif %}
+  <p class="sub">{{ t.exc_note if token_on else t.token_off }}</p>
+  <div class="card">
+    <h2>{{ t.clients_h }}: {{ clients|length }}</h2>
+    {% if clients %}
+    <div class="tbl"><table>
+      <tr><th>{{ t.th_name }}</th><th>{{ t.full_id }}</th><th>{{ t.th_ip }}</th><th>{{ t.th_local_ip }}</th><th>{{ t.th_version }}</th><th>{{ t.th_first }}</th><th>{{ t.th_last }}</th><th>{{ t.th_pulls }}</th><th>{{ t.th_auth }}</th>{% if token_on %}<th>{{ t.th_action }}</th>{% endif %}</tr>
+      {% for c in clients %}
+      <tr>
+        <td>{{ c.name }}</td><td class="mono">{{ c.id }}</td><td>{{ c.ip }}</td><td>{{ c.local_ip }}</td><td>{{ c.version }}</td>
+        <td>{{ fmt_time(c.first_seen) }}</td><td>{{ t.ago.format(ago_text(c.ago)) }}</td><td>{{ c.pulls }}</td>
+        <td>{% if c.allowed %}{{ t.auth_exception }}{% elif c.auth == 'rejected' %}<b class="bad">{{ t.auth_rejected }}</b>{% else %}{{ t.auth_token }}{% endif %}</td>
+        {% if token_on %}<td>
+          {% if c.id != '-' %}
+          <form method="post" action="{{ url_for('admin_client_exception') }}"{% if not c.allowed %} data-confirm="{{ t.allow_confirm }}"{% endif %}>
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ c.id }}">
+            <button type="submit" name="allow" value="{{ '0' if c.allowed else '1' }}" class="del-btn">{{ t.revoke if c.allowed else t.allow }}</button>
+          </form>
+          {% else %}-{% endif %}
+        </td>{% endif %}
+      </tr>
+      {% endfor %}
+    </table></div>
+    {% else %}<p class="sub">{{ t.no_clients }}</p>{% endif %}
+  </div>
+  {% if stale %}
+  <div class="card">
+    <h2>{{ t.stale_h }}</h2>
+    {% for i in stale %}
+    <form method="post" action="{{ url_for('admin_client_exception') }}" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ i }}">
+      <span class="mono">{{ i }}</span>
+      <button type="submit" name="allow" value="0" class="del-btn">{{ t.revoke }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+<script src="{{ url_for('static', filename='admin.js') }}"></script>
+</body>
+</html>

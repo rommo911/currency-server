@@ -9,6 +9,13 @@ Admin edits title/subtitle/palette/effects/currencies; dashboards pull `GET /api
     http://HOST:8089/api/payload  (public, or Bearer token if API_TOKEN is set in .env)
 
 Admin also lists the dashboards that pulled in the last hour (by client ID, in memory).
+`/admin/clients` shows every connected screen in detail (full ID, IPs, version, first/last pull, access).
+
+**Token exception.** With `API_TOKEN` set, a screen without a valid token gets 401 but shows up on `/admin/clients` as *Rejected*; press *Allow without token* to let that screen ID pull anyway (stored in `data/token_exceptions.json`, revocable). The ID is self-reported: treat it as a convenience, not strong auth.
+
+**Backup / restore.** Admin page -> *Download backup* gives a zip (data.json, token exceptions, flags). *Restore* validates the zip fully before touching anything (names, PNG flags, size and field limits); on success the previous data is kept as `data/data.json.pre-restore` and the payload version still goes up so dashboards accept it.
+
+**Language.** The admin has an English / Arabic (RTL) switch (cookie).
 
 Payload: `{schema:1, server_version, version:int, updated_at, settings:{...}, currencies:[...], rows:[{enabled,title,subtitle,currencies:[{code,name,symbol,price,enabled,flag(url|null)}]} x2]}`. `settings.title/subtitle` + flat `currencies` mirror the first enabled row so dashboards from before two-row support keep working; each row holds 2-4 currencies. `settings.layout` is `cards` (up to 2 independent rows) or `matrix` (2-3 rows sharing one currency list, each with its own prices); in matrix layout the rows are still sent as `rows` (first two) plus `more_rows` (third), all carrying the same currencies, so older dashboards just show the first two as cards. Each layout keeps its own data on the server (`rows` / `matrix` in data.json), so switching never loses anything.
 `version` increments on every save. `data.json` is created on first save.

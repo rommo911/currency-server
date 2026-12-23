@@ -32,3 +32,7 @@ input,select{background:#0f1420;color:#e8ecf4;border:1px solid #2c3854;border-ra
 .langbar{display:flex;gap:8px;align-items:center;margin:6px 0}
 .langbar .opt{padding:4px 12px;cursor:pointer}
 [dir=rtl] .tbl{direction:rtl}
+.btn{display:inline-block;background:#16233f;color:#e8ecf4;border:1px solid #2c3854;border-radius:6px;padding:6px 14px;text-decoration:none}
+.mono{font-family:monospace;font-size:12px;word-break:break-all}
+.bad{color:#ff8a8a}
+.restore{margin-top:10px}

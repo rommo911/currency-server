@@ -19,7 +19,7 @@
   {% if msg %}<div class="msg ok">{{ msg }}</div>{% endif %}
   {% if error %}<div class="msg err">{{ error }}</div>{% endif %}
   <div class="card">
-    <h2>{{ t.clients_h }}: {{ clients|length }}</h2>
+    <h2>{{ t.clients_h }}: {{ clients|length }} · <a href="{{ url_for('admin_clients') }}">{{ t.details }}</a></h2>
     {% if clients %}
     <div class="tbl"><table>
       <tr><th>{{ t.th_name }}</th><th>{{ t.th_id }}</th><th>{{ t.th_ip }}</th><th>{{ t.th_local_ip }}</th><th>{{ t.th_version }}</th><th>{{ t.th_last }}</th><th>{{ t.th_pulls }}</th></tr>
@@ -28,6 +28,17 @@
       {% endfor %}
     </table></div>
     {% else %}<p class="sub">{{ t.no_clients }}</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>{{ t.backup_h }}</h2>
+    <p class="sub">{{ t.backup_note }}</p>
+    <p><a class="btn" href="{{ url_for('admin_backup') }}">{{ t.download }}</a></p>
+    <form method="post" action="{{ url_for('admin_restore') }}" enctype="multipart/form-data" data-confirm="{{ t.restore_confirm }}" class="restore">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>{{ t.restore }} <input type="file" name="backup" accept=".zip,application/zip" required></label>
+      <button type="submit" class="del-btn">{{ t.restore_btn }}</button>
+      <p class="sub">{{ t.restore_note }}</p>
+    </form>
   </div>
   <div class="card">
     <h2>{{ t.layout }}</h2>
@@ -74,7 +85,7 @@
         <input name="{{ p }}price_{{ loop.index0 }}" value="{{ c.price if c.price is defined else '' }}" placeholder="{{ t.price }}" inputmode="decimal" pattern="[0-9]{1,8}(\.[0-9]{1,2})?" size="10">
         <label class="chk"><input type="checkbox" name="{{ p }}enabled_{{ loop.index0 }}" {% if c.enabled is not defined or c.enabled %}checked{% endif %}> {{ t.on }}</label>
         {% if not c.code %}<input type="file" name="{{ p }}upload_{{ loop.index0 }}" accept="image/png" title="{{ t.flag_title }}">{% endif %}
-        {% if c.code %}<button type="submit" name="remove" value="{{ p }}{{ loop.index0 }}" class="del-btn" onclick='return confirm({{ t.remove_confirm.format(code=c.code)|tojson }});'>{{ t.remove }}</button>{% endif %}
+        {% if c.code %}<button type="submit" name="remove" value="{{ p }}{{ loop.index0 }}" class="del-btn" data-confirm="{{ t.remove_confirm.format(code=c.code) }}">{{ t.remove }}</button>{% endif %}
       </div>
       {% endfor %}
       <p class="sub">{{ t.add_note }}</p>
@@ -116,7 +127,7 @@
         <input name="m_symbol_{{ idx }}" value="{{ c.symbol or '' }}" placeholder="{{ t.sym }}" maxlength="{{ lim.symbol }}" size="3">
         <label class="chk"><input type="checkbox" name="m_enabled_{{ idx }}" {% if c.enabled is not defined or c.enabled %}checked{% endif %}> {{ t.on }}</label>
         {% if not c.code %}<input type="file" name="m_upload_{{ idx }}" accept="image/png" title="{{ t.flag_title }}">{% endif %}
-        {% if c.code %}<button type="submit" name="remove" value="m_{{ idx }}" class="del-btn" onclick='return confirm({{ t.remove_confirm.format(code=c.code)|tojson }});'>{{ t.remove }}</button>{% endif %}
+        {% if c.code %}<button type="submit" name="remove" value="m_{{ idx }}" class="del-btn" data-confirm="{{ t.remove_confirm.format(code=c.code) }}">{{ t.remove }}</button>{% endif %}
       </div>
       {% endfor %}
       <p class="sub">{{ t.add_note_m }}</p>

@@ -4,6 +4,7 @@
 GET /api/payload  -> the payload (public, or Bearer token if API_TOKEN is set)
 GET /admin        -> edit form (Basic auth); every save bumps `version`
 GET /flags/<file> -> uploaded/fetched flag images
+GET /admin/clients, /admin/backup, POST /admin/restore, POST /admin/clients/exception
 """
 import hashlib
 import hmac
@@ -16,8 +17,10 @@ import shutil
 import sys
 import threading
 import time
+import io
 import unicodedata
 import urllib.request
+import zipfile
 
 from i18n import LANGS, TEXT
 from flask import Flask, Response, jsonify, redirect, render_template, request, send_from_directory, url_for
@@ -60,7 +63,7 @@ clients = {}  # client id -> {name, ip, version, first_seen, last_seen, pulls}; 
 _clients_lock = threading.Lock()
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 _lock = threading.Lock()
 CSRF = hmac.new(secrets.token_bytes(32), b"csrf", hashlib.sha256).hexdigest()
 
@@ -291,10 +294,43 @@ def flag_for(code):
         return None
 
 
-def record_client():
-    """Count this pull. Key is the client's UUID; older clients without one are keyed by IP."""
+EXC_FILE = os.path.join(DATA_DIR or APP_DIR, "token_exceptions.json")  # kept out of data.json: that file is published to dashboards
+CID_RE = re.compile(r"[A-Za-z0-9-]{8,40}")
+_exc_lock = threading.Lock()
+
+
+def load_exceptions():
+    """Client ids allowed to pull without the API token (set by the admin)."""
+    try:
+        with open(EXC_FILE, encoding="utf-8") as f:
+            ids = json.load(f)
+        return {i for i in ids if isinstance(i, str) and CID_RE.fullmatch(i)} if isinstance(ids, list) else set()
+    except (OSError, ValueError):
+        return set()
+
+
+def save_exceptions(ids):
+    tmp = EXC_FILE + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(sorted(ids), f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, EXC_FILE)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def client_id():
+    return re.sub(r"[^A-Za-z0-9-]", "", request.headers.get("X-Client-Id", ""))[:40]
+
+
+def record_client(auth="token"):
+    """Count this pull. Key is the client's UUID; older clients without one are keyed by IP.
+    auth: "token" (valid token), "exception" (admin allowed it without a token), "rejected" (401)."""
     ip = request.remote_addr or "?"
-    cid = re.sub(r"[^A-Za-z0-9-]", "", request.headers.get("X-Client-Id", ""))[:40]
+    cid = client_id()
     key = cid or f"ip:{ip}"
     name = clean_text(request.headers.get("X-Client-Name"), 40) or ("unknown (old client)" if not cid else "?")
     version = clean_text(request.headers.get("X-Client-Version"), 30) or "?"
@@ -308,7 +344,7 @@ def record_client():
             for k in [k for k, c in clients.items() if now - c["last_seen"] > CLIENT_WINDOW] or [min(clients, key=lambda k: clients[k]["last_seen"])]:
                 del clients[k]
         c = clients.setdefault(key, {"first_seen": now, "pulls": 0})
-        c.update(name=name or "?", ip=ip, local_ip=local_ip, version=version, last_seen=now)
+        c.update(name=name or "?", ip=ip, local_ip=local_ip, version=version, last_seen=now, auth=auth)
         c["pulls"] += 1
 
 
@@ -390,11 +426,17 @@ def healthz():
 
 @app.route("/api/payload")
 def payload():
+    auth = "token"
     if API_TOKEN:
         a = request.headers.get("Authorization", "")
         if not a.startswith("Bearer ") or not hmac.compare_digest(a[7:], API_TOKEN):
-            return Response("Invalid or missing token.", 401)
-    record_client()
+            cid = client_id()
+            if cid and cid in load_exceptions():
+                auth = "exception"  # admin allowed this screen without a token
+            else:
+                record_client("rejected")  # listed on the clients page so the admin can allow it
+                return Response("Invalid or missing token.", 401)
+    record_client(auth)
     d = load()
     base = request.url_root.rstrip("/")
 
@@ -528,6 +570,207 @@ def admin_layout():
         d["settings"]["layout"] = mode
         save(d)
     return redirect(url_for("admin", msg=T("layout_set", mode=T(mode), v=d["version"])))
+
+
+@app.route("/admin/clients")
+def admin_clients():
+    if not auth_ok():
+        return deny()
+    exc = load_exceptions()
+    rows = recent_clients()
+    for r in rows:
+        r["allowed"] = r["id"] in exc
+    seen = {r["id"] for r in rows}
+    return render_template("clients.html", clients=rows, stale=sorted(exc - seen), token_on=bool(API_TOKEN), ago_text=ago_text,
+                           fmt_time=lambda ts: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)), csrf=CSRF, t=TEXT[lang()], lang=lang(),
+                           server_version=VERSION, msg=request.args.get("msg"), error=request.args.get("error"))
+
+
+@app.route("/admin/clients/exception", methods=["POST"])
+def admin_client_exception():
+    """Allow (or stop allowing) one screen to pull /api/payload without the API token."""
+    if not auth_ok():
+        return deny()
+    if not hmac.compare_digest(request.form.get("csrf", ""), CSRF):
+        return redirect(url_for("admin_clients", error=T("csrf")))
+    cid = request.form.get("id", "")
+    if not CID_RE.fullmatch(cid):
+        return redirect(url_for("admin_clients", error=T("bad_form")))
+    with _exc_lock:
+        ids = load_exceptions()
+        allow = request.form.get("allow") == "1"
+        (ids.add if allow else ids.discard)(cid)
+        try:
+            save_exceptions(ids)
+        except OSError as e:
+            print(f"ERROR: cannot write {EXC_FILE}: {e}", file=sys.stderr)
+            return redirect(url_for("admin_clients", error=T("write_failed")))
+    return redirect(url_for("admin_clients", msg=T("exc_on" if allow else "exc_off", id=cid[:8])))
+
+
+@app.route("/admin/backup")
+def admin_backup():
+    """One zip: data.json + token exceptions + flag images. Restorable with /admin/restore."""
+    if not auth_ok():
+        return deny()
+    buf = io.BytesIO()
+    with _lock, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("data.json", json.dumps(load(), indent=2, ensure_ascii=False))
+        exc = load_exceptions()
+        if exc:
+            z.writestr("token_exceptions.json", json.dumps(sorted(exc)))
+        for n in sorted(os.listdir(FLAGS_DIR)):
+            fp = os.path.join(FLAGS_DIR, n)
+            if BACKUP_FLAG_RE.fullmatch(n) and os.path.isfile(fp):
+                z.write(fp, f"flags/{n}")
+    name = time.strftime("currency-server-backup-%Y%m%d-%H%M%S.zip")
+    return Response(buf.getvalue(), 200, {"Content-Type": "application/zip", "Cache-Control": "no-store",
+                                          "Content-Disposition": f'attachment; filename="{name}"'})
+
+
+BACKUP_FLAG_RE = re.compile(r"[a-z0-9]+\.png")
+MAX_ZIP_ENTRIES, MAX_FLAG_BYTES, MAX_JSON_BYTES = 300, 500_000, 1_000_000
+
+
+def _need(cond, key, **kw):
+    if not cond:
+        raise ValueError(T(key, **kw))
+
+
+def validate_backup_data(d):
+    """Strict check of an uploaded data.json (the normal loader is lenient on purpose; a restore is not)."""
+    _need(isinstance(d, dict), "rs_data")
+    st = d.get("settings") or {}
+    _need(isinstance(st, dict), "rs_data")
+    _need(st.get("color_palette", "midnight") in PALETTES, "bad_palette")
+    _need(st.get("layout", "cards") in LAYOUTS, "bad_layout")
+
+    def check_cur(c, limit_row):
+        _need(isinstance(c, dict), "rs_data")
+        code, name, sym = c.get("code"), c.get("name"), c.get("symbol", "")
+        _need(isinstance(code, str) and 1 <= len(code) <= MAX_CODE and re.fullmatch(r"[A-Za-z0-9]+", code), "rs_cur", code=str(code)[:10])
+        _need(isinstance(name, str) and 1 <= len(name) <= MAX_NAME and isinstance(sym, str) and len(sym) <= MAX_SYMBOL, "rs_cur", code=code)
+        p = c.get("price", 0)  # matrix currencies carry no price (it lives in the matrix rows)
+        _need(isinstance(p, (int, float)) and not isinstance(p, bool) and 0 <= p <= MAX_PRICE, "rs_cur", code=code)
+        fl = c.get("flag")
+        _need(fl is None or (isinstance(fl, str) and BACKUP_FLAG_RE.fullmatch(fl)), "rs_cur", code=code)
+
+    def check_row(r, with_cur=True):
+        _need(isinstance(r, dict), "rs_data")
+        for k, mx in (("title", MAX_TITLE), ("subtitle", MAX_SUBTITLE)):
+            _need(isinstance(r.get(k, ""), str) and len(r.get(k, "")) <= mx, "rs_data")
+        if with_cur:
+            cur = r.get("currencies", [])
+            _need(isinstance(cur, list) and len(cur) <= ROW_MAX, "rs_data")
+            for c in cur:
+                check_cur(c, ROW_MAX)
+
+    rows = d.get("rows")
+    if rows is not None:
+        _need(isinstance(rows, list) and len(rows) <= ROWS, "rs_data")
+        for r in rows:
+            check_row(r)
+    else:  # an old single-list file
+        _need(isinstance(d.get("currencies"), list) and len(d["currencies"]) <= ROW_MAX, "rs_data")
+        for c in d["currencies"]:
+            check_cur(c, ROW_MAX)
+    m = d.get("matrix")
+    if m is not None:
+        _need(isinstance(m, dict) and isinstance(m.get("currencies", []), list) and len(m.get("currencies", [])) <= ROW_MAX
+              and isinstance(m.get("rows", []), list) and len(m.get("rows", [])) <= MROWS, "rs_data")
+        for c in m.get("currencies", []):
+            check_cur(c, ROW_MAX)
+        for r in m.get("rows", []):
+            check_row(r, with_cur=False)
+            _need(isinstance(r.get("prices", {}), dict), "rs_data")
+            for v in r.get("prices", {}).values():
+                _need(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= MAX_PRICE, "rs_data")
+
+
+def read_backup_zip(raw):
+    """Open and fully validate an uploaded zip without touching disk. Returns (data, flags, exceptions)."""
+    _need(zipfile.is_zipfile(io.BytesIO(raw)), "rs_zip")
+    z = zipfile.ZipFile(io.BytesIO(raw))
+    infos = [i for i in z.infolist() if not i.is_dir()]
+    _need(len(infos) <= MAX_ZIP_ENTRIES, "rs_zip")
+    data = exc = None
+    flags_in = {}
+    for i in infos:
+        n = i.filename
+        if n == "data.json":
+            _need(i.file_size <= MAX_JSON_BYTES, "rs_zip")
+            data = z.read(n)
+        elif n == "token_exceptions.json":
+            _need(i.file_size <= MAX_JSON_BYTES, "rs_zip")
+            exc = z.read(n)
+        elif n.startswith("flags/") and BACKUP_FLAG_RE.fullmatch(n[6:]):
+            _need(i.file_size <= MAX_FLAG_BYTES, "rs_flag", name=n[6:])
+            body = z.read(n)
+            _need(body.startswith(b"\x89PNG\r\n\x1a\n"), "rs_flag", name=n[6:])
+            flags_in[n[6:]] = body
+        else:
+            raise ValueError(T("rs_entry", name=n[:60]))
+    _need(data is not None, "rs_nodata")
+    try:
+        d = json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise ValueError(T("rs_data"))
+    validate_backup_data(d)
+    ids = set()
+    if exc is not None:
+        try:
+            lst = json.loads(exc.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise ValueError(T("rs_data"))
+        _need(isinstance(lst, list) and len(lst) <= MAX_CLIENTS and all(isinstance(x, str) and CID_RE.fullmatch(x) for x in lst), "rs_data")
+        ids = set(lst)
+    return d, flags_in, ids
+
+
+@app.route("/admin/restore", methods=["POST"])
+def admin_restore():
+    if not auth_ok():
+        return deny()
+    if not hmac.compare_digest(request.form.get("csrf", ""), CSRF):
+        return redirect(url_for("admin", error=T("csrf")))
+    up = request.files.get("backup")
+    if not up or not up.filename:
+        return redirect(url_for("admin", error=T("rs_none")))
+    try:
+        d, flags_in, ids = read_backup_zip(up.read())
+        d = _normalize(d)
+    except ValueError as e:
+        return redirect(url_for("admin", error=T("rs_fail", err=str(e))))
+    with _lock:
+        cur = load()
+        # Flags the data refers to must exist (in the zip or already on disk), otherwise drop the reference.
+        have = set(flags_in) | {n for n in os.listdir(FLAGS_DIR) if BACKUP_FLAG_RE.fullmatch(n)}
+
+        def fix(c):
+            if c.get("flag") and c["flag"] not in have:
+                c["flag"] = None
+        for r in d["rows"]:
+            for c in r["currencies"]:
+                fix(c)
+        for c in (d.get("matrix") or {}).get("currencies", []):
+            fix(c)
+        try:
+            if os.path.exists(DATA_FILE):
+                shutil.copyfile(DATA_FILE, DATA_FILE + ".pre-restore")  # one step back if the restore was a mistake
+            for n, body in flags_in.items():
+                tmp = os.path.join(FLAGS_DIR, n + ".tmp")
+                with open(tmp, "wb") as fh:
+                    fh.write(body)
+                os.replace(tmp, os.path.join(FLAGS_DIR, n))
+            d["version"] = max(d["version"], cur["version"])  # save() adds 1: dashboards only accept increasing versions
+            save(d)
+            if ids or os.path.exists(EXC_FILE):
+                with _exc_lock:
+                    save_exceptions(ids)
+        except OSError as e:
+            print(f"ERROR: restore failed: {e}", file=sys.stderr)
+            return redirect(url_for("admin", error=T("write_failed")))
+    return redirect(url_for("admin", msg=T("rs_ok", v=d["version"])))
 
 
 def parse_matrix(f, move=None):
