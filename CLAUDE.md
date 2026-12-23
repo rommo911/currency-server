@@ -27,8 +27,8 @@ phrase at each stage saying what you are doing. If something fails, say so and a
 - Layouts: `cards` (<=2 independent rows, `rows`) and `matrix` (2-3 rows, one shared currency list, `matrix`). Each keeps its own data.
 - Flag upload only on the blank "new currency" row; existing rows have no file input. (UI-only: the server still accepts a hand-crafted upload.)
 - Remove is a submit button `name=remove value=<p><i>`, not a checkbox.
-- **Token exceptions**: if `API_TOKEN` is set, a pull without a valid Bearer is 401 and recorded as `rejected`; the admin can allow that `X-Client-Id` (stored in `data/token_exceptions.json`). The ID is self-reported, so anyone who knows it can pull: it is a convenience exception, not strong auth.
-- **Backup/restore** (`/admin/backup`, `/admin/restore`): zip with `data.json`, `token_exceptions.json`, `flags/*.png`. Restore validates everything in memory first (entry names whitelist, PNG magic, size caps, strict field limits) and changes nothing on failure; it keeps the old file as `data.json.pre-restore`.
+- **Token exceptions**: if `API_TOKEN` is set, a pull without a valid Bearer is 401 and recorded in a small separate `rejected` store (never mixed with `clients`); the admin can allow that `X-Client-Id` (uuid4 format only, stored in `data/token_exceptions.json`). The ID is self-reported, so anyone who knows it can pull: it is a convenience exception, not strong auth.
+- **Backup/restore** (`/admin/backup`, `/admin/restore`): zip with `data.json`, `token_exceptions.json`, `flags/*.png`. Restore validates everything in memory first (entry names whitelist, PNG magic, size caps, bounded reads, strict field limits; the validator must take the same rows/currencies branch as `_normalize`) and changes nothing on failure; it keeps the old file as `data.json.pre-restore`.
 - Clients list is in memory only (cleared on restart); a screen in "manual" mode never pulls so never appears. Details page: `/admin/clients`.
 - Container is read-only, cap_drop ALL; only `/data` is writable. `/healthz` drives Docker health and the app's own watchdog.
 

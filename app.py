@@ -21,6 +21,7 @@ import io
 import unicodedata
 import urllib.request
 import zipfile
+import zlib
 
 from i18n import LANGS, TEXT
 from flask import Flask, Response, jsonify, redirect, render_template, request, send_from_directory, url_for
@@ -61,6 +62,8 @@ FX = ["fx_glass", "fx_scan", "fx_flash", "fx_glow"]
 CLIENT_WINDOW = 3600  # seconds a client stays listed after its last pull
 clients = {}  # client id -> {name, ip, version, first_seen, last_seen, pulls}; in memory, resets on restart
 _clients_lock = threading.Lock()
+rejected = {}  # (ip, client id) -> same fields; unauthenticated input, so small and separate from `clients`
+MAX_REJECTED, MAX_REJECTED_PER_IP = 50, 5
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
@@ -295,7 +298,7 @@ def flag_for(code):
 
 
 EXC_FILE = os.path.join(DATA_DIR or APP_DIR, "token_exceptions.json")  # kept out of data.json: that file is published to dashboards
-CID_RE = re.compile(r"[A-Za-z0-9-]{8,40}")
+CID_RE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")  # dashboards send str(uuid4())
 _exc_lock = threading.Lock()
 
 
@@ -328,7 +331,7 @@ def client_id():
 
 def record_client(auth="token"):
     """Count this pull. Key is the client's UUID; older clients without one are keyed by IP.
-    auth: "token" (valid token), "exception" (admin allowed it without a token), "rejected" (401)."""
+    auth: "token" (valid token), "exception" (admin allowed it without a token), "rejected" (401, kept apart)."""
     ip = request.remote_addr or "?"
     cid = client_id()
     key = cid or f"ip:{ip}"
@@ -340,10 +343,18 @@ def record_client(auth="token"):
         local_ip = "-"
     now = time.time()
     with _clients_lock:
-        if len(clients) >= MAX_CLIENTS and key not in clients:
-            for k in [k for k, c in clients.items() if now - c["last_seen"] > CLIENT_WINDOW] or [min(clients, key=lambda k: clients[k]["last_seen"])]:
-                del clients[k]
-        c = clients.setdefault(key, {"first_seen": now, "pulls": 0})
+        store, cap = clients, MAX_CLIENTS
+        if auth == "rejected":
+            store, cap, key = rejected, MAX_REJECTED, (ip, cid)
+            mine = [k for k in rejected if k[0] == ip]
+            if key not in rejected and len(mine) >= MAX_REJECTED_PER_IP:
+                del rejected[min(mine, key=lambda k: rejected[k]["last_seen"])]
+        else:
+            rejected.pop((ip, cid), None)  # it got in: drop its old rejection
+        if len(store) >= cap and key not in store:
+            for k in [k for k, c in store.items() if now - c["last_seen"] > CLIENT_WINDOW] or [min(store, key=lambda k: store[k]["last_seen"])]:
+                del store[k]
+        c = store.setdefault(key, {"first_seen": now, "pulls": 0})
         c.update(name=name or "?", ip=ip, local_ip=local_ip, version=version, last_seen=now, auth=auth)
         c["pulls"] += 1
 
@@ -354,6 +365,15 @@ def recent_clients():
         for k in [k for k, c in clients.items() if now - c["last_seen"] > CLIENT_WINDOW]:
             del clients[k]
         rows = [dict(c, id=k if not k.startswith("ip:") else "-", ago=int(now - c["last_seen"])) for k, c in clients.items()]
+    return sorted(rows, key=lambda r: r["ago"])
+
+
+def recent_rejected():
+    now = time.time()
+    with _clients_lock:
+        for k in [k for k, c in rejected.items() if now - c["last_seen"] > CLIENT_WINDOW]:
+            del rejected[k]
+        rows = [dict(c, id=k[1] or "-", ago=int(now - c["last_seen"])) for k, c in rejected.items()]
     return sorted(rows, key=lambda r: r["ago"])
 
 
@@ -431,7 +451,7 @@ def payload():
         a = request.headers.get("Authorization", "")
         if not a.startswith("Bearer ") or not hmac.compare_digest(a[7:], API_TOKEN):
             cid = client_id()
-            if cid and cid in load_exceptions():
+            if CID_RE.fullmatch(cid) and cid in load_exceptions():
                 auth = "exception"  # admin allowed this screen without a token
             else:
                 record_client("rejected")  # listed on the clients page so the admin can allow it
@@ -577,11 +597,12 @@ def admin_clients():
     if not auth_ok():
         return deny()
     exc = load_exceptions()
-    rows = recent_clients()
-    for r in rows:
+    rows, denied = recent_clients(), recent_rejected()
+    for r in rows + denied:
         r["allowed"] = r["id"] in exc
-    seen = {r["id"] for r in rows}
-    return render_template("clients.html", clients=rows, stale=sorted(exc - seen), token_on=bool(API_TOKEN), ago_text=ago_text,
+        r["can_allow"] = bool(CID_RE.fullmatch(r["id"]))
+    seen = {r["id"] for r in rows + denied}
+    return render_template("clients.html", clients=rows, denied=denied, stale=sorted(exc - seen), token_on=bool(API_TOKEN), ago_text=ago_text,
                            fmt_time=lambda ts: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)), csrf=CSRF, t=TEXT[lang()], lang=lang(),
                            server_version=VERSION, msg=request.args.get("msg"), error=request.args.get("error"))
 
@@ -629,7 +650,7 @@ def admin_backup():
 
 
 BACKUP_FLAG_RE = re.compile(r"[a-z0-9]+\.png")
-MAX_ZIP_ENTRIES, MAX_FLAG_BYTES, MAX_JSON_BYTES = 300, 500_000, 1_000_000
+MAX_ZIP_ENTRIES, MAX_FLAG_BYTES, MAX_JSON_BYTES, MAX_TOTAL_BYTES = 300, 500_000, 1_000_000, 20_000_000
 
 
 def _need(cond, key, **kw):
@@ -644,6 +665,13 @@ def validate_backup_data(d):
     _need(isinstance(st, dict), "rs_data")
     _need(st.get("color_palette", "midnight") in PALETTES, "bad_palette")
     _need(st.get("layout", "cards") in LAYOUTS, "bad_layout")
+    for k, default in DEFAULT["settings"].items():
+        if k in st:
+            _need(isinstance(st[k], type(default)) and (not isinstance(default, str) or len(st[k]) <= MAX_SUBTITLE), "rs_data")
+    d["settings"] = {k: st[k] for k in DEFAULT["settings"] if k in st}
+    for k in ("version", "updated_at"):
+        v = d.get(k, 0)
+        _need(isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10**12, "rs_data")
 
     def check_cur(c, limit_row):
         _need(isinstance(c, dict), "rs_data")
@@ -666,7 +694,8 @@ def validate_backup_data(d):
                 check_cur(c, ROW_MAX)
 
     rows = d.get("rows")
-    if rows is not None:
+    _need(rows is None or isinstance(rows, list), "rs_data")
+    if rows:  # same test as _normalize: empty rows means the loader reads `currencies`
         _need(isinstance(rows, list) and len(rows) <= ROWS, "rs_data")
         for r in rows:
             check_row(r)
@@ -692,20 +721,29 @@ def read_backup_zip(raw):
     _need(zipfile.is_zipfile(io.BytesIO(raw)), "rs_zip")
     z = zipfile.ZipFile(io.BytesIO(raw))
     infos = [i for i in z.infolist() if not i.is_dir()]
-    _need(len(infos) <= MAX_ZIP_ENTRIES, "rs_zip")
+    _need(len(infos) <= MAX_ZIP_ENTRIES and len({i.filename for i in infos}) == len(infos), "rs_zip")
+    total = 0
+
+    def take(info, limit, key, **kw):
+        nonlocal total
+        _need(info.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED), "rs_zip")
+        with z.open(info) as fh:
+            body = fh.read(limit + 1)  # bounded: never trust the size declared in the header
+        _need(len(body) <= limit, key, **kw)
+        total += len(body)
+        _need(total <= MAX_TOTAL_BYTES, "rs_zip")
+        return body
+
     data = exc = None
     flags_in = {}
     for i in infos:
         n = i.filename
         if n == "data.json":
-            _need(i.file_size <= MAX_JSON_BYTES, "rs_zip")
-            data = z.read(n)
+            data = take(i, MAX_JSON_BYTES, "rs_zip")
         elif n == "token_exceptions.json":
-            _need(i.file_size <= MAX_JSON_BYTES, "rs_zip")
-            exc = z.read(n)
+            exc = take(i, MAX_JSON_BYTES, "rs_zip")
         elif n.startswith("flags/") and BACKUP_FLAG_RE.fullmatch(n[6:]):
-            _need(i.file_size <= MAX_FLAG_BYTES, "rs_flag", name=n[6:])
-            body = z.read(n)
+            body = take(i, MAX_FLAG_BYTES, "rs_flag", name=n[6:])
             _need(body.startswith(b"\x89PNG\r\n\x1a\n"), "rs_flag", name=n[6:])
             flags_in[n[6:]] = body
         else:
@@ -739,6 +777,8 @@ def admin_restore():
     try:
         d, flags_in, ids = read_backup_zip(up.read())
         d = _normalize(d)
+    except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError, RecursionError):
+        return redirect(url_for("admin", error=T("rs_fail", err=T("rs_zip"))))
     except ValueError as e:
         return redirect(url_for("admin", error=T("rs_fail", err=str(e))))
     with _lock:
