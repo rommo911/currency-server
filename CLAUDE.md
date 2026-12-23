@@ -35,3 +35,23 @@ phrase at each stage saying what you are doing. If something fails, say so and a
 ## Workflow
 Edit -> test in a scratch copy (`DATA_DIR=<tmp> PORT=<other> python app.py`, never the live `data/`) -> bump `VERSION` -> commit -> `docker compose up -d --build` -> check `/healthz` and `/api/payload`. Back up `data/` before deploys that touch data handling.
 Commits end with the `Co-Authored-By` trailer from the session's attribution rule.
+
+## State (2026-12-23, v0.6.1, deployed)
+- Done: cards/matrix layouts (3rd row), upload only on new currency, Remove buttons, EN/AR admin, backup/restore, `/admin/clients`, per-screen token exception.
+- `dashboard/` submodule tracks `main`. Dashboard code changes belong in that repo, not here.
+- The real screen is in manual mode, so it does not show on the server until set to URL mode.
+
+## Open items (ask before doing)
+- Tie token exceptions to the IP seen at approval? Stronger, but a DHCP address change locks the screen out. User has not answered.
+- Reject flag uploads for existing currencies server-side too (today only the UI hides the input). Offered, not confirmed.
+- Old `three-rows` branches are fully merged; deleting them is optional.
+- See `CLAUDE.local.md` (untracked, this machine only) for private notes. Both GitHub repos are public: never put unfixed security issues, secrets or personal data in tracked files.
+
+## Not yet verified
+- Arabic RTL layout and the clients/backup pages by eye; matrix layout on a real dashboard screen.
+- Token exception through a real device and the dashboard UI (verified only with the dashboard's own fetch functions against a scratch server).
+
+## Testing
+No test suite here (the dashboard repo has one: run `env -u ADMIN_PASSWORD pytest`). Scratch run:
+`cp -r data <tmp>/d && ADMIN_PASSWORD=x API_TOKEN=y PORT=5096 DATA_DIR=<tmp>/d venv-with-flask/bin/python app.py`,
+then drive it with curl (CSRF token is in the admin page). Round-trip a real backup after touching restore: matrix currencies have no `price`. Stop only the server you started.

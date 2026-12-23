@@ -5,3 +5,5 @@ static/flags/*
 venv/
 __pycache__/
 data/
+CLAUDE.local.md
+data.backup-*/
