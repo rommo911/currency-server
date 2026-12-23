@@ -22,7 +22,7 @@ Payload: `{schema:1, server_version, version:int, updated_at, settings:{...}, cu
 
 ## Workspace
 
-`dashboard/` is a git submodule (rpi_dash_currency, branch `centralized-admin`).
+`dashboard/` is a git submodule (rpi_dash_currency, branch `main`).
 
     git clone --recurse-submodules https://github.com/rommo911/currency-server.git
     git submodule update --init      # in an existing clone
